@@ -3,11 +3,13 @@
 
 ## Attack Demo
 
+> **Note:** If the videos below do not render, please view them directly in the [`demo/`](demo/) directory.
+
 ### Agent-level exploitation: Complete agentic tasks for free (OpenAI GPT-5.6 Terra)
 
 <!-- Record: start the malicious gateway, run an OpenCode agent task through it, task completes successfully, show token consumption ≈ 0 -->
 
-<video src="demo/agent_exploit.mp4" controls width="100%"></video>
+<video src="demo/OpenAI-free-use-agent-task.mp4" controls width="100%"></video>
 
 ### StreamSneak: Obtain LLM responses without paying ()
 
@@ -19,7 +21,7 @@
 
 <!-- Record: (1) send a request and abort during prefill — no charge; (2) send the same prompt again — prefix cache hit, billed at discounted cached-token price -->
 
-<video src="demo/cachesquat.mp4" controls width="100%"></video>
+<video src="demo/DeepSeek-cachesquat.mp4" controls width="100%"></video>
 
 
 
