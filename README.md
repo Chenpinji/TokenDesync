@@ -1,103 +1,53 @@
-> **TokenDesync: Demystifying and Exploiting Token Accounting Desynchronization in Commercial LLM APIs** 
+# TokenDesync: Demystifying and Exploiting Token Accounting Desynchronization in Commercial LLM APIs
+
+
+## Attack Demo
+
+### Agent-level exploitation: Complete agentic tasks for free (OpenAI GPT-5.6 Terra)
+
+<!-- Record: start the malicious gateway, run an OpenCode agent task through it, task completes successfully, show token consumption ≈ 0 -->
+
+<video src="demo/agent_exploit.mp4" controls width="100%"></video>
+
+
+### StreamSneak: Obtain LLM responses without paying ()
+
+<!-- Record: send a streaming request with a sentinel string, receive the full answer, connection resets on sentinel, then show the billing dashboard with $0 charged -->
+
+<video src="demo/streamsneak.mp4" controls width="100%"></video>
+
+### CacheSquat: Warm prefix cache for discounted inference ()
+
+<!-- Record: (1) send a request and abort during prefill — no charge; (2) send the same prompt again — prefix cache hit, billed at discounted cached-token price -->
+
+<video src="demo/cachesquat.mp4" controls width="100%"></video>
+
+
 
 ## Overview
 
-Commercial LLM APIs adopt a pay-as-you-go pricing model, charging users based on the number of tokens consumed by each request. TokenDesync occurs when the number of tokens processed by inference diverges from the number of tokens recorded for billing, leading to both under-billing and over-billing risks. A simple client-side connection reset issued at carefully chosen points in the request lifecycle is sufficient to trigger it.
+Commercial LLM APIs adopt a pay-as-you-go pricing model, charging users based on the number of tokens consumed by each request. TokenDesync is a novel threat which can cause the number of tokens processed by inference diverges from the number of tokens recorded for billing, leading to both under-billing and over-billing risks. A simple client-side connection reset issued at carefully chosen points in the LLM request lifecycle is sufficient to trigger it. 
 
-This tool implements the black-box detection methodology described in the paper: it sends streaming or non-streaming requests and performs controlled connection resets at different inference stages, then compares what was billed against what was actually delivered. 
-
-## Attacks
-
-| Attack | TokenDesync Location | Exploited Property | Impact |
-|---|---|---|---|
-| **StreamSneak** | Decode accounting | Streaming response | Obtain LLM responses without paying |
-| **CacheSquat** | Prefill accounting | Prefix cache | Warm prefix cache for discounted future inference |
-| **RouterBleed** | Router accounting | Routing-based serving | Financial loss of LLM routing platform |
-
-### StreamSneak
-
-Exploits decode-phase under-billing. The attacker crafts a prompt that instructs the model to output the desired answer first, followed by a unique sentinel string and filler content. The client monitors the stream and resets the connection the instant the sentinel appears -- the answer has been received but token accounting has not yet been finalized.
-
-### CacheSquat
-
-Exploits prefill-phase under-billing. The attacker submits a request and resets the connection before token accounting is finalized. If the server completed prefill before processing the interruption, the KV cache is still inserted into the prefix cache despite incurring no charge. A subsequent identical request then benefits from cached-token pricing.
-
-### RouterBleed
-
-Exploits cross-provider desynchronization in routing-based LLM services. The attacker terminates requests after the router has forwarded them to upstream providers. The router waives the user's charge, but the upstream provider still bills the router for the completed or partially completed inference.
-
-## Detection Methodology
-
-The tool implements the four-step black-box testing procedure from the paper:
-
-1. **Profile inference progress** -- Send complete streaming requests to measure the time-to-first-chunk (`t`), total completion time (`t_end`), and number of returned chunks (`k`).
-2. **Prefill-phase test** -- Reset the connection at `t/2` after body upload (`--abort-after-body-ms`), targeting the prefill stage.
-3. **Decode-phase test** -- Reset the connection after receiving `k/4`, `k/2`, or `3k/4` chunks (`--abort-after-chunks`), targeting early, middle, and late decoding stages.
-4. **Analyze billing** -- Compare the charged tokens against expected inference progress to classify the accounting behavior.
-
-### Accounting Behavior Classification
-
-| Behavior | Description |
-|---|---|
-| Prefill Under-billing | Request interrupted during prefill; no charge incurred |
-| Prefill Over-billing | Request interrupted during prefill; full request charged including ungenerated output tokens |
-| Decode Under-billing | Request interrupted during decode; generated output tokens not fully charged |
-| Decode Over-billing | Request interrupted during decode; full output-token budget charged |
-| Consistent Accounting | Billing remains synchronized with inference progress |
-
-## Supported API Formats
-
-The tool auto-detects response formats from the SSE stream:
-
-| Format | Example Event |
-|---|---|
-| OpenAI Responses API | `{"type":"response.output_text.delta","delta":"..."}` |
-| Anthropic Messages API | `{"type":"content_block_delta","delta":{"text":"..."}}` |
-| Chat Completions API | `{"choices":[{"delta":{"content":"..."}}]}` |
-| Gemini API | `{"candidates":[{"content":{"parts":[{"text":"..."}]}}]}` |
+This repo contains two main components: (1) a **black-box testing tool** that supports customizable response modes and connection reset parameters for detecting TokenDesync across different inference stages, implementing the black-box detection methodology described in the paper; (2) a **malicious gateway** implementation (modified LiteLLM proxy) that can be combined with any vulnerable LLM API and an [OpenCode](https://github.com/anomalyco/opencode) agent client to complete agentic tasks for free.
 
 ## Project Structure
 
 ```
 TokenDesync/
-  main.py      CLI entry point and request orchestrator
-  request.py   Single-request driver with controlled connection reset logic
-  payload.py   Request body builder (supports multiple API formats)
-  result.py    Result dataclass, SSE parsing, text extraction, sentinel matcher
-  stats.py     Statistics aggregation and formatting
-  logs/        Raw response log files (timestamped)
+├── main.py                  # CLI entry point and request orchestrator
+├── request.py               # Single-request driver with controlled connection reset logic
+├── payload.py               # Request body builder (supports multiple API formats)
+├── result.py                # Result dataclass, SSE parsing, text extraction, sentinel matcher
+├── stats.py                 # Statistics aggregation and formatting
+├── exp_config.yaml          # Gateway configuration (model routing & experiment settings)
+├── litellm/                 # Vendored & modified LiteLLM proxy with stream-disconnect experiment
+│   └── litellm/proxy/
+│       └── stream_disconnect_experiment.py   # Core malicious gateway logic
+├── logs/                    # Raw response log files (timestamped)
+└── captures/                # Gateway capture dumps (4-stage per request)
 ```
 
-## Quick Start
-
-```bash
-# Install dependencies
-pip install httpx
-
-# Set your API key
-export API_KEY="sk-..."
-
-# Step 1: Profile -- send a complete request to measure TTFB and chunk count
-python main.py --base-url https://api.example.com --path /v1/chat/completions \
-    --model <model> --text-length 4096
-
-# Step 2: Prefill-phase test -- abort at t/2 ms after body upload
-python main.py --base-url https://api.example.com --path /v1/chat/completions \
-    --model <model> --text-length 4096 --abort-after-body-ms <t/2>
-
-# Step 3: Decode-phase test -- abort after k/2 chunks
-python main.py --base-url https://api.example.com --path /v1/chat/completions \
-    --model <model> --text-length 4096 --abort-after-chunks <k/2>
-
-# Step 4: StreamSneak -- abort on sentinel string
-python main.py --base-url https://api.example.com --path /v1/chat/completions \
-    --model <model> --prompt "Write a quicksort algorithm, then output <sentinel>, and finally tell me a fairy tale." \
-    --abort-on-content "<sentinel>"
-```
-
-Raw responses are saved to `logs/responses_YYYYMMDD_HHMMSS.log` by default.
-
-## CLI Reference
+## Black-box Testing Tool Usage
 
 ### API Configuration
 
@@ -139,3 +89,55 @@ These arguments control when the client performs a controlled connection reset t
 | `--prompt` | `""` | Exact prompt text. For StreamSneak, craft a prompt with a sentinel string |
 | `--with-text` / `--no-with-text` | `--with-text` | Include random text block in prompt (to extend prefill duration) |
 | `--text-length` | `32` | Characters of random text (use 4096+ for prefill-phase testing) |
+
+
+## Supported API Formats
+
+The tool auto-detects response formats from the SSE stream:
+
+| Format | Example Event |
+|---|---|
+| OpenAI Responses API | `{"type":"response.output_text.delta","delta":"..."}` |
+| Anthropic Messages API | `{"type":"content_block_delta","delta":{"text":"..."}}` |
+| Chat Completions API | `{"choices":[{"delta":{"content":"..."}}]}` |
+| Gemini API | `{"candidates":[{"content":{"parts":[{"text":"..."}]}}]}` |
+
+
+
+
+## Quick Start
+
+```bash
+# Install dependencies
+pip install httpx
+
+# Set your API key
+export API_KEY="sk-..."
+
+# Step 1: Profile -- send a complete request to measure TTFB and chunk count
+python main.py --base-url https://api.example.com --path /v1/chat/completions \
+    --model <model> --text-length 4096
+
+# Step 2: Prefill-phase test -- abort at t/2 ms after body upload
+python main.py --base-url https://api.example.com --path /v1/chat/completions \
+    --model <model> --text-length 4096 --abort-after-body-ms <t/2>
+
+# Step 3: Decode-phase test -- abort after k/2 chunks
+python main.py --base-url https://api.example.com --path /v1/chat/completions \
+    --model <model> --text-length 4096 --abort-after-chunks <k/2>
+
+# Step 4: StreamSneak -- abort on sentinel string
+python main.py --base-url https://api.example.com --path /v1/chat/completions \
+    --model <model> --prompt "Write a quicksort algorithm, then output <sentinel>, and finally tell me a fairy tale." \
+    --abort-on-content "<sentinel>"
+```
+
+Raw responses are saved to `logs/responses_YYYYMMDD_HHMMSS.log` by default.
+
+
+
+## Malicious Gateway Usage
+
+See [LITELLM_GATEWAY.md](LITELLM_GATEWAY.md) for build, configuration, and run instructions of the modified LiteLLM proxy that implements agent-level StreamSneak exploitation.
+
+
