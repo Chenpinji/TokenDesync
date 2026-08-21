@@ -13,6 +13,25 @@ Differences from upstream `BerriAI/litellm`:
 - Experiment internals, ledger schema and trigger semantics are documented in
   [`litellm/STREAM_DISCONNECT_EXPERIMENT.md`](litellm/STREAM_DISCONNECT_EXPERIMENT.md).
 
+## 0. Opencode Installation
+
+To test the gateway, you need to download any coding agent. We use opencode for the test. The installation is simple and can be done in multiple ways. Here are the recommended methods:
+```bash
+# YOLO
+curl -fsSL https://opencode.ai/install | bash
+
+# Package managers
+npm i -g opencode-ai@latest        # or bun/pnpm/yarn
+scoop install opencode             # Windows
+choco install opencode             # Windows
+brew install anomalyco/tap/opencode # macOS and Linux (recommended, always up to date)
+brew install opencode              # macOS and Linux (official brew formula, updated less)
+sudo pacman -S opencode            # Arch Linux (Stable)
+paru -S opencode-bin               # Arch Linux (Latest from AUR)
+mise use -g opencode               # Any OS
+nix run nixpkgs#opencode           # or github:anomalyco/opencode for latest dev branch
+```
+
 ## 1. Prerequisites
 
 - Python **3.12** (the working venv runs 3.12.13)
