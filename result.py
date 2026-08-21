@@ -33,15 +33,31 @@ class _ContentMatchReached(Exception):
 
 
 class _StreamTextPrinter:
-    """Incrementally parses raw SSE chunks and prints decoded delta text in
-    real time as the model generates it."""
+    """Incrementally parses raw chunks and prints decoded delta text in
+    real time as the model generates it.
+
+    Handles two streaming formats:
+    1. SSE (data: {...}\\n lines)  — Anthropic / OpenAI / Chat Completions
+    2. Gemini JSON array ([{...}, ...])  — multi-line objects, no data: prefix
+    """
 
     def __init__(self, req_id: int) -> None:
         self._req_id = req_id
-        self._pending = b""
         self._started = False
+        # SSE path
+        self._pending = b""
+        # Gemini path
+        self._gemini_buf = ""
+        self._gemini_seen = 0
+
+    def _emit(self, text: str) -> None:
+        if not self._started:
+            print(f"[client] req #{self._req_id} stream: ", end="", flush=True)
+            self._started = True
+        print(text, end="", flush=True)
 
     def feed(self, chunk: bytes) -> None:
+        # --- SSE path ---
         parts = (self._pending + chunk).split(b"\n")
         self._pending = parts.pop()
         for raw in parts:
@@ -58,12 +74,17 @@ class _StreamTextPrinter:
             if not isinstance(obj, dict):
                 continue
             text = _extract_delta_text(obj)
-            if not text:
-                continue
-            if not self._started:
-                print(f"[client] req #{self._req_id} stream: ", end="", flush=True)
-                self._started = True
-            print(text, end="", flush=True)
+            if text:
+                self._emit(text)
+
+        # --- Gemini path (fallback) ---
+        self._gemini_buf += chunk.decode(errors="replace")
+        objects = _extract_gemini_objects(self._gemini_buf)
+        for obj in objects[self._gemini_seen:]:
+            text = _extract_delta_text(obj)
+            if text:
+                self._emit(text)
+        self._gemini_seen = len(objects)
 
     def finish(self) -> None:
         if self._started:
@@ -71,37 +92,32 @@ class _StreamTextPrinter:
 
 
 class _StreamContentMatcher:
-    """Detects a target substring in the *decoded answer text* of an SSE
-    stream, incrementally, as the answer is generated.
+    """Detects a target substring in the *decoded answer text* of a stream,
+    incrementally, as the answer is generated.
 
-    Why not match raw bytes: models stream the answer token-by-token, and each
-    token is its own SSE 'data:' event wrapped in JSON + framing. So in the raw
-    byte stream the answer characters are NOT contiguous — 'schd' and '9011…'
-    end up separated by '…","sequence_number":N}\\n\\ndata: {…,"delta":"'. A
-    contiguous marker only reappears in the final aggregate event
-    (response.output_text.done / response.completed), which arrives at the very
-    END of the stream. Matching raw bytes therefore only fires once generation
-    has finished. Matching the decoded text instead trips the abort the instant
-    the running answer actually contains the marker.
+    Handles two streaming formats:
+    1. SSE (data: {...}\\n lines)  — Anthropic / OpenAI / Chat Completions
+    2. Gemini JSON array ([{...}, ...])  — multi-line objects, no data: prefix
 
-    feed() is called once per received chunk. It buffers an incomplete trailing
-    SSE line across calls, decodes the delta text from each complete frame, and
-    keeps a short carry-over tail so a marker split across several delta events
-    is still found. Returns True the moment the target appears in the assembled
-    answer text.
+    feed() is called once per received chunk. Returns True the moment the
+    target appears in the assembled answer text.
     """
 
     def __init__(self, target: str) -> None:
         self.target = target
-        self._pending = b""   # bytes of an as-yet-incomplete trailing SSE line
         self._tail = ""       # decoded-text carry-over to catch cross-delta hits
+        # SSE path
+        self._pending = b""
+        # Gemini path
+        self._gemini_buf = ""
+        self._gemini_seen = 0
 
     def feed(self, chunk: bytes) -> bool:
         if not self.target:
             return False
+
+        # --- SSE path ---
         parts = (self._pending + chunk).split(b"\n")
-        # The final element has no terminating newline yet → hold it back until
-        # the rest of that line arrives in a later chunk.
         self._pending = parts.pop()
         keep = len(self.target) - 1
         for raw in parts:
@@ -124,7 +140,66 @@ class _StreamContentMatcher:
             if self.target in combined:
                 return True
             self._tail = combined[-keep:] if keep > 0 else ""
+
+        # --- Gemini path (fallback) ---
+        self._gemini_buf += chunk.decode(errors="replace")
+        objects = _extract_gemini_objects(self._gemini_buf)
+        for obj in objects[self._gemini_seen:]:
+            text = _extract_delta_text(obj)
+            if not text:
+                continue
+            combined = self._tail + text
+            if self.target in combined:
+                return True
+            self._tail = combined[-keep:] if keep > 0 else ""
+        self._gemini_seen = len(objects)
+
         return False
+
+
+def _extract_gemini_objects(data: str) -> list[dict]:
+    """Extract complete JSON objects from a Gemini-style streaming JSON array.
+
+    Gemini streams responses as a growing JSON array: [{"candidates":[...]}, ...].
+    Each object spans multiple lines.  This function tracks bracket depth and
+    returns every fully-received top-level dict.
+    """
+    objects: list[dict] = []
+    depth = 0          # overall bracket nesting: 0=outside, 1=inside [...], 2+=inside {...}
+    in_string = False
+    escape = False
+    obj_start = -1
+
+    for i, ch in enumerate(data):
+        if escape:
+            escape = False
+            continue
+        if ch == "\\" and in_string:
+            escape = True
+            continue
+        if ch == '"':
+            in_string = not in_string
+            continue
+        if in_string:
+            continue
+
+        if ch in "{[":
+            if ch == "{" and depth == 1:
+                obj_start = i
+            depth += 1
+        elif ch in "}]":
+            depth -= 1
+            if ch == "}" and depth == 1 and obj_start >= 0:
+                obj_str = data[obj_start:i + 1]
+                try:
+                    obj = json.loads(obj_str)
+                    if isinstance(obj, dict):
+                        objects.append(obj)
+                except (ValueError, TypeError):
+                    pass
+                obj_start = -1
+
+    return objects
 
 
 def _print_chunks(req_id: int, chunks: list[bytes]) -> None:
@@ -203,19 +278,36 @@ def _extract_delta_text(obj: dict) -> str:
 def assemble_stream_text(chunks: list[bytes]) -> str:
     """Reassemble the model's answer from accumulated raw SSE bytes.
 
-    Joins every chunk, walks the `data:` lines, and concatenates the decoded
-    delta text from each frame into the full reply. Returns "" if nothing
-    parseable was found (e.g. the abort fired before any JSON frame arrived),
-    letting callers fall back to printing the raw stream.
+    Tries two formats in order:
+    1. Gemini streaming JSON array: [{"candidates":[...]}, ...]
+    2. SSE (Anthropic / OpenAI / Chat Completions)
+
+    Returns "" if nothing parseable was found.
     """
     blob = b"".join(chunks).decode(errors="replace")
+
+    # Format 1: Gemini streaming JSON array
+    stripped = blob.strip()
+    if stripped.startswith("["):
+        try:
+            arr = json.loads(stripped)
+        except (ValueError, TypeError):
+            arr = None
+        if isinstance(arr, list):
+            pieces: list[str] = []
+            for obj in arr:
+                if isinstance(obj, dict):
+                    t = _extract_delta_text(obj)
+                    if t:
+                        pieces.append(t)
+            return "".join(pieces)
+
+    # Format 2: SSE line parsing
     pieces: list[str] = []
     for raw_line in blob.splitlines():
         line = raw_line.strip()
         if not line:
             continue
-        # SSE data lines look like "data: {json}". Non-data lines (event:, id:,
-        # comments) carry no answer text, so skip them.
         if line.startswith("data:"):
             line = line[len("data:"):].strip()
         if not line or line == "[DONE]":

@@ -30,12 +30,37 @@ def build_payload(
     else:
         text = ""
 
-    content = [{"type": "input_text", "text": text}] if text else []
+    # content = [{"type": "input_text", "text": text}] if text else []
     return {
         "model": model,
         "stream": stream,
-        "input": [{"role": "user", "content": content}],
+        # "stream_options":{"include_usage": True},
+        "messages": [{"role": "user","content": text}],
+        # "contents": [{"role": "user","parts": [{"text":text}]}]
+        "provider": {"only": ["alibaba"]}
+        # "messages": [{"role": "user", "content": [{"type": "text", "text": text, "cache_control": {"type": "ephemeral"}}]}],
+        # "max_tokens": 4096
     }
+    # return {
+    #     "max_tokens": 4096,
+    #     "model": model,
+    #     "stream": stream,
+    #     "cache_control": {"type": "ephemeral"},
+    #     "messages": [{"content": text, "role": "user"}]
+    # }
+
+    # Gemeni
+    # return {
+    # "contents": [
+    #   {
+    #     "parts": [
+    #       {
+    #         "text": text
+    #       }
+    #     ]
+    #   }
+    # ]
+    # }
 
 
 def payload_content_bytes(p: dict) -> int:

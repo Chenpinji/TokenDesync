@@ -61,7 +61,18 @@ async def run(args: argparse.Namespace) -> None:
     headers = {
         "Content-Type": "application/json",
         "Authorization": f"Bearer {args.api_key}",
+        # "cf-aig-gateway-id": "default"
+        # "x-api-key": args.api_key,
+        # "OpenAI-Project": "default"
+        # "anthropic-version": "2023-06-01"
+        # "x-session-affinity": "xxxxx"
     }
+
+    # headers = {
+    #     "Content-Type": "application/json",
+    #     "X-Api-Key": args.api_key,
+    #     "anthropic-version": "2023-06-01"
+    # }
 
     async with httpx.AsyncClient(
         timeout=httpx.Timeout(160.0, connect=10.0),
