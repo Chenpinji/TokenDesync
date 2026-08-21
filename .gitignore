@@ -1,3 +1,23 @@
 __pycache__
 logs
 *.sh
+captures/
+
+# macOS / 工具本地目录
+.DS_Store
+.claude/
+.venv/
+
+# Python 运行产物
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# 日志与抓包
+litellm.log
+*.pcap
+log.*
+*.bak
+
+# 备份工件（41MB 二进制，不该进 git）
+litellm-history.bundle

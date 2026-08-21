@@ -1,0 +1,14 @@
+model_list:
+    - model_name: lab-coder
+      litellm_params:
+        model: openai/glm-5.2
+        api_base: https://aistudio.baidu.com/llm/lmapi/v3
+        api_key: os.environ/OPENAI_API_KEY
+      model_info:
+        id: self-hosted-lab-coder
+
+general_settings:
+  stream_disconnect_experiment:
+    enabled: true
+    capture_forwarded_content: true
+    capture_dir: ./captures
