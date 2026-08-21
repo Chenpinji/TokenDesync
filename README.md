@@ -7,7 +7,8 @@
 
 <!-- Record: start the malicious gateway, run an OpenCode agent task through it, task completes successfully, show token consumption ≈ 0 -->
 
-<video src="demo/agent_exploit.mp4" controls width="100%"></video>
+
+https://github.com/user-attachments/assets/d45aeb1a-2f77-4556-a8d7-026c90e5f8f2
 
 
 ### StreamSneak: Obtain LLM responses without paying ()
