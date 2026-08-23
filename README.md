@@ -10,7 +10,7 @@
 ### Agent-level exploitation: Complete agentic tasks for free (OpenAI GPT-5.6 Terra)
 
 
-<video src="demo/OpenAI-free-use-agent-task.mp4" controls width="100%"></video>
+<video src="demo/OpenAI-free-use-agent-task.mp4" controls width="70%"></video>
 
 We run the same agentic task 3 times via OpenCode connected to the official OpenAI API:
 1. Task 1 & 3: billed normally
@@ -22,7 +22,7 @@ We run the same agentic task 3 times via OpenCode connected to the official Open
 
 
 
-<video src="demo/Gemeni-streamsneak.mp4" controls width="100%"></video>
+<video src="demo/Gemeni-streamsneak.mp4" controls width="70%"></video>
 We send 4 requests to Google Gemini API:
 1. Request 1: billed normally
 2. Requests 2–4: StreamSneak applied — responses of our questions were received, **zero cost**
@@ -33,7 +33,7 @@ We send 4 requests to Google Gemini API:
 ### CacheSquat: Warm prefix cache for discounted inference (DeepSeek-V4 Flash)
 
 
-<video src="demo/DeepSeek-cachesquat.mp4" controls width="100%"></video>
+<video src="demo/DeepSeek-cachesquat.mp4" controls width="70%"></video>
 We send 3 requests with long prefixes to DeepSeek API:
 1. Request 1: billed normally, no cache hit
 2. Request 2: modified prefix to avoid cache from request 1, connection reset during prefill — **zero cost**, but prefix cache is now warmed
