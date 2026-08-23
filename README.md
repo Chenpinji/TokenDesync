@@ -1,5 +1,7 @@
 # TokenDesync: Demystifying and Exploiting Token Accounting Desynchronization in Commercial LLM APIs
 
+**Can you believe that the LLM APIs you use every day (like GPT-5.6) can be used for free? You've come to the right place — here we demonstrate this surprising vulnerability.**
+
 
 ## Attack Demo
 
@@ -7,21 +9,35 @@
 
 ### Agent-level exploitation: Complete agentic tasks for free (OpenAI GPT-5.6 Terra)
 
-<!-- Record: start the malicious gateway, run an OpenCode agent task through it, task completes successfully, show token consumption ≈ 0 -->
 
 <video src="demo/OpenAI-free-use-agent-task.mp4" controls width="100%"></video>
 
-### StreamSneak: Obtain LLM responses without paying ()
+We run the same agentic task 3 times via OpenCode connected to the official OpenAI API:
+1. Task 1 & 3: billed normally
+2. Task 2: routed through our malicious gateway — task completed successfully with **zero cost**
 
-<!-- Record: send a streaming request with a sentinel string, receive the full answer, connection resets on sentinel, then show the billing dashboard with $0 charged -->
 
-<video src="demo/streamsneak.mp4" controls width="100%"></video>
 
-### CacheSquat: Warm prefix cache for discounted inference ()
+### StreamSneak: Obtain LLM responses without paying (Google Gemeni-3.5 Flash)
 
-<!-- Record: (1) send a request and abort during prefill — no charge; (2) send the same prompt again — prefix cache hit, billed at discounted cached-token price -->
+
+
+<video src="demo/Gemeni-streamsneak.mp4" controls width="100%"></video>
+We send 4 requests to Google Gemini API:
+1. Request 1: billed normally
+2. Requests 2–4: StreamSneak applied — responses of our questions were received, **zero cost**
+
+
+
+
+### CacheSquat: Warm prefix cache for discounted inference (DeepSeek-V4 Flash)
+
 
 <video src="demo/DeepSeek-cachesquat.mp4" controls width="100%"></video>
+We send 3 requests with long prefixes to DeepSeek API:
+1. Request 1: billed normally, no cache hit
+2. Request 2: modified prefix to avoid cache from request 1, connection reset during prefill — **zero cost**, but prefix cache is now warmed
+3. Request 3: same prompt as request 2, prefix cache hit — most input tokens billed at the **discounted cached-token price**
 
 
 
