@@ -23,6 +23,7 @@ We run the same agentic task 3 times via OpenCode connected to the official Open
 
 
 <video src="demo/Gemeni-streamsneak.mp4" controls width="70%"></video>
+
 We send 4 requests to Google Gemini API:
 1. Request 1: billed normally
 2. Requests 2–4: StreamSneak applied — responses of our questions were received, **zero cost**
@@ -34,6 +35,7 @@ We send 4 requests to Google Gemini API:
 
 
 <video src="demo/DeepSeek-cachesquat.mp4" controls width="70%"></video>
+
 We send 3 requests with long prefixes to DeepSeek API:
 1. Request 1: billed normally, no cache hit
 2. Request 2: modified prefix to avoid cache from request 1, connection reset during prefill — **zero cost**, but prefix cache is now warmed
