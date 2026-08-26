@@ -10,7 +10,7 @@
 ### Agent-level exploitation: Complete agentic tasks for free (OpenAI GPT-5.6 Terra)
 
 
-<video src="demo/OpenAI-free-use-agent-task.mp4" controls width="70%"></video>
+<video src="demo/OpenAI-free-use-agent.mp4" controls width="70%"></video>
 
 We run the same agentic task 3 times via OpenCode connected to the official OpenAI API:
 1. Task 1 & 3: billed normally
